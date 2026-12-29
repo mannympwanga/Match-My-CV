@@ -1,3 +1,5 @@
 streamlit
 groq
+pymupdf
+requests
 PyPDF2
