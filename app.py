@@ -1,4 +1,8 @@
-import streamlit as st, json, textwrap
+import streamlit as st, json, textwrap, os
+try:
+    for k in ["GROQ_API_KEY","ADZUNA_APP_ID","ADZUNA_APP_KEY"]:
+        if k in st.secrets: os.environ[k]=st.secrets[k]
+except Exception: pass
 from pathlib import Path
 from matcher.ai import match_cv, extract_text_from_image, generate_cover_letter, generate_cv
 from matcher.jobs import search_jobs, upskill_links
@@ -22,8 +26,7 @@ def make_pdf(text, title="Cover Letter"):
     for para in text.split("\n"): lines+=textwrap.wrap(para,width=95) or [""]
     for start in range(0,len(lines),45):
         page=doc.new_page(width=595,height=842); y=60
-        if start==0:
-            page.insert_text((50,y),title,fontsize=16,fontname="hebo"); y+=35
+        if start==0: page.insert_text((50,y),title,fontsize=16,fontname="hebo"); y+=35
         for line in lines[start:start+45]:
             page.insert_text((50,y),line,fontsize=11,fontname="helv"); y+=16
     return doc.tobytes()
@@ -40,13 +43,10 @@ def make_styled_cv_pdf(text, style="Professional"):
     page.draw_rect(fitz.Rect(0,110,595,118),color=accent,fill=accent)
     page.insert_text((40,55),name[:40],fontsize=26,fontname="hebo",color=(1,1,1))
     page.insert_text((40,85),subtitle[:90],fontsize=11,fontname="helv",color=(0.85,0.9,1))
-    page.draw_rect(fitz.Rect(0,118,8,842),color=accent,fill=accent)
-    y=150
+    page.draw_rect(fitz.Rect(0,118,8,842),color=accent,fill=accent); y=150
     def check(page,y):
         if y>790:
-            p=doc.new_page(width=595,height=842)
-            p.draw_rect(fitz.Rect(0,0,8,842),color=accent,fill=accent)
-            return p,50
+            p=doc.new_page(width=595,height=842); p.draw_rect(fitz.Rect(0,0,8,842),color=accent,fill=accent); return p,50
         return page,y
     for line in body:
         if not line.strip(): y+=8; continue
@@ -55,10 +55,8 @@ def make_styled_cv_pdf(text, style="Professional"):
             y+=10; page.insert_text((40,y),line.strip(),fontsize=13,fontname="hebo",color=dark)
             page.draw_line(fitz.Point(40,y+6),fitz.Point(555,y+6),color=accent,width=1.5); y+=22
         elif line.strip().startswith(("-","•")):
-            bullet=line.strip().lstrip("-• ").strip()
-            for i,part in enumerate(textwrap.wrap(bullet,width=88)):
-                page,y=check(page,y)
-                page.insert_text((50,y),("•  " if i==0 else "    ")+part,fontsize=10.5,fontname="helv",color=(0.15,0.15,0.15)); y+=15
+            for i,part in enumerate(textwrap.wrap(line.strip().lstrip("-• ").strip(),width=88)):
+                page,y=check(page,y); page.insert_text((50,y),("•  " if i==0 else "    ")+part,fontsize=10.5,fontname="helv",color=(0.15,0.15,0.15)); y+=15
         elif "," in line and len(line)<220 and y<340:
             x=40
             for skill in [s.strip() for s in line.split(",") if s.strip()][:14]:
@@ -71,15 +69,16 @@ def make_styled_cv_pdf(text, style="Professional"):
             is_title=" - " in line or "(" in line
             for part in textwrap.wrap(line.strip(),width=92):
                 page,y=check(page,y)
-                page.insert_text((40,y),part,fontsize=11 if is_title else 10.5,
-                    fontname="hebo" if is_title else "helv",color=dark if is_title else (0.2,0.2,0.2)); y+=16
+                page.insert_text((40,y),part,fontsize=11 if is_title else 10.5,fontname="hebo" if is_title else "helv",color=dark if is_title else (0.2,0.2,0.2)); y+=16
     return doc.tobytes()
 
 SAVED_FILE=Path(__file__).parent/"saved_jobs.json"
 def load_saved():
     try: return json.loads(SAVED_FILE.read_text())
     except: return []
-def save_saved(jobs): SAVED_FILE.write_text(json.dumps(jobs,indent=2))
+def save_saved(jobs):
+    try: SAVED_FILE.write_text(json.dumps(jobs,indent=2))
+    except: pass
 if "saved_jobs" not in st.session_state: st.session_state.saved_jobs=load_saved()
 with st.sidebar:
     st.header(f"🔖 Saved Jobs ({len(st.session_state.saved_jobs)})")
@@ -89,8 +88,6 @@ with st.sidebar:
         if st.button("🗑️ Remove",key=f"remove_{i}"):
             st.session_state.saved_jobs.pop(i); save_saved(st.session_state.saved_jobs); st.rerun()
         st.divider()
-    if st.session_state.saved_jobs and st.button("Clear All Saved"):
-        st.session_state.saved_jobs=[]; save_saved([]); st.rerun()
 
 IMAGE_TYPES=["png","jpg","jpeg","webp"]; ALL_TYPES=["pdf","txt"]+IMAGE_TYPES
 def read_upload(uploaded):
@@ -98,8 +95,7 @@ def read_upload(uploaded):
     if ext in IMAGE_TYPES:
         with st.spinner("📸 Reading image..."): return extract_text_from_image(uploaded)
     if ext=="pdf":
-        doc=fitz.open(stream=uploaded.getvalue(),filetype="pdf")
-        return "\n".join([p.get_text() for p in doc])
+        doc=fitz.open(stream=uploaded.getvalue(),filetype="pdf"); return "\n".join([p.get_text() for p in doc])
     return uploaded.getvalue().decode("utf-8",errors="ignore")
 for k,v in [("cv_text",""),("job_text",""),("last_cv_file",None),("last_job_file",None)]:
     if k not in st.session_state: st.session_state[k]=v
@@ -143,38 +139,26 @@ if "result" in st.session_state:
     st.markdown(f'<div class="card"><div class="score" style="color:{color}">{score}%</div><p style="text-align:center">{r["summary"]}</p><p style="text-align:center">💡 {r["advice"]}</p></div>',unsafe_allow_html=True)
     c1,c2=st.columns(2)
     with c1:
-        st.subheader("✅ Skills You Have")
-        st.markdown("".join([f'<span class="pill-have">{s}</span>' for s in r["have_skills"]]),unsafe_allow_html=True)
+        st.subheader("✅ Skills You Have"); st.markdown("".join([f'<span class="pill-have">{s}</span>' for s in r["have_skills"]]),unsafe_allow_html=True)
     with c2:
-        st.subheader("❌ Missing Skills")
-        st.markdown("".join([f'<span class="pill-missing">{s}</span>' for s in r["missing_skills"]]),unsafe_allow_html=True)
+        st.subheader("❌ Missing Skills"); st.markdown("".join([f'<span class="pill-missing">{s}</span>' for s in r["missing_skills"]]),unsafe_allow_html=True)
     st.subheader("✍️ Rewritten Bullets")
     for b in r["rewritten_bullets"]: st.markdown(f'<div class="card">• {b}</div>',unsafe_allow_html=True)
-
     st.subheader("✉️ Cover Letter For Uploaded Job")
-    if st.button("✉️ Generate Cover Letter For This Job",key="cover_uploaded"):
-        with st.spinner("Writing cover letter..."):
-            st.session_state.uploaded_cover=generate_cover_letter(st.session_state.cv_text,"the advertised position","your company",st.session_state.job_text)
+    if st.button("✉️ Generate Cover Letter",key="cover_uploaded"):
+        with st.spinner("Writing..."): st.session_state.uploaded_cover=generate_cover_letter(st.session_state.cv_text,"the advertised position","your company",st.session_state.job_text)
         st.rerun()
     if st.session_state.get("uploaded_cover"):
-        st.text_area("✉️ Cover Letter - Uploaded Job",value=st.session_state.uploaded_cover,height=400,key="uploaded_cover_text")
-        st.download_button("⬇️ Download Cover Letter PDF",data=make_pdf(st.session_state.uploaded_cover),
-            file_name="cover_letter_uploaded_job.pdf",mime="application/pdf",key="dl_uploaded_cover")
-
+        st.text_area("Cover Letter",value=st.session_state.uploaded_cover,height=400,key="uploaded_cover_text")
+        st.download_button("⬇️ Download Cover Letter PDF",data=make_pdf(st.session_state.uploaded_cover),file_name="cover_letter.pdf",mime="application/pdf",key="dl_uploaded")
     st.subheader("📝 AI CV Generator / Editor")
     cv_style=st.selectbox("🎨 CV Design Theme",["Professional","Modern Tech","Simple & Clean","Creative"],key="cv_style")
-    if st.button("✨ Generate Tailored CV For This Job",key="gen_cv"):
-        with st.spinner("Rewriting + designing your CV..."):
-            st.session_state.generated_cv=generate_cv(st.session_state.cv_text,st.session_state.job_text,cv_style)
+    if st.button("✨ Generate Tailored CV",key="gen_cv"):
+        with st.spinner("Rewriting + designing..."): st.session_state.generated_cv=generate_cv(st.session_state.cv_text,st.session_state.job_text,cv_style)
         st.rerun()
     if st.session_state.get("generated_cv"):
-        edited_cv=st.text_area("✏️ Edit CV text (design updates on download)",value=st.session_state.generated_cv,height=500,key="edited_cv")
-        pl=edited_cv.strip().split("\n")
-        st.markdown(f'<div style="background:#0f172a;border-top:6px solid #06b6d4;border-radius:12px;padding:24px"><h2 style="color:white;margin:0">{pl[0] if pl else ""}</h2><p style="color:#93c5fd">{pl[1] if len(pl)>1 else ""}</p></div>',unsafe_allow_html=True)
-        st.download_button("⬇️ Download Designed CV PDF",data=make_styled_cv_pdf(edited_cv,cv_style),
-            file_name="my_tailored_cv.pdf",mime="application/pdf",key="dl_cv_pdf")
-        st.download_button("⬇️ Download CV TXT",data=edited_cv,file_name="my_tailored_cv.txt",key="dl_cv_txt")
-
+        edited_cv=st.text_area("✏️ Edit CV",value=st.session_state.generated_cv,height=500,key="edited_cv")
+        st.download_button("⬇️ Download Designed CV PDF",data=make_styled_cv_pdf(edited_cv,cv_style),file_name="my_tailored_cv.pdf",mime="application/pdf",key="dl_cv")
     st.subheader("🔍 Real Jobs That Match Your CV")
     saved_urls=[j["url"] for j in st.session_state.saved_jobs]
     for i,job in enumerate(st.session_state.get("jobs",[])):
@@ -187,23 +171,18 @@ if "result" in st.session_state:
         with b2:
             if st.button("🎯 Match Me",key=f"rematch_{i}"):
                 with st.spinner("Matching..."):
-                    st.session_state.rematch_job=job
-                    st.session_state.rematch_result=match_cv(st.session_state.cv_text,f"{job['title']}\n{job.get('company','')}\n{job.get('snippet','')}")
+                    st.session_state.rematch_job=job; st.session_state.rematch_result=match_cv(st.session_state.cv_text,f"{job['title']}\n{job.get('snippet','')}")
                 st.rerun()
         with b3:
             if st.button("✉️ Cover Letter",key=f"cover_{i}"):
                 with st.spinner("Writing..."):
-                    st.session_state.cover_job=job
-                    st.session_state.cover_text=generate_cover_letter(st.session_state.cv_text,job["title"],job.get("company",""),job.get("snippet",""))
+                    st.session_state.cover_job=job; st.session_state.cover_text=generate_cover_letter(st.session_state.cv_text,job["title"],job.get("company",""),job.get("snippet",""))
                 st.rerun()
         if st.session_state.get("rematch_job",{}).get("url")==job["url"]:
-            rr=st.session_state.rematch_result
-            st.markdown(f'<div class="card"><b>🎯 Score: {rr["score"]}%</b><p>{rr["summary"]}</p><p>❌ Missing: {", ".join(rr["missing_skills"])}</p></div>',unsafe_allow_html=True)
+            rr=st.session_state.rematch_result; st.markdown(f'<div class="card"><b>🎯 Score: {rr["score"]}%</b><p>{rr["summary"]}</p></div>',unsafe_allow_html=True)
         if st.session_state.get("cover_job",{}).get("url")==job["url"]:
-            st.text_area("✉️ Cover Letter",value=st.session_state.cover_text,height=350,key=f"cover_text_{i}")
-            st.download_button("⬇️ Download Cover Letter PDF",data=make_pdf(st.session_state.cover_text),
-                file_name="cover_letter.pdf",mime="application/pdf",key=f"dl_{i}")
-
+            st.text_area("Cover Letter",value=st.session_state.cover_text,height=350,key=f"cover_text_{i}")
+            st.download_button("⬇️ Download PDF",data=make_pdf(st.session_state.cover_text),file_name="cover_letter.pdf",mime="application/pdf",key=f"dl_{i}")
     st.subheader("📚 Upskill")
     for tip in st.session_state.get("tips",[]):
-        st.markdown(f'<div class="card"><b>Learn: {tip["skill"]}</b><br>▶️ <a href="{tip["youtube"]}" target="_blank">YouTube</a> | 🎓 <a href="{tip["alison"]}" target="_blank">Alison</a> | 📖 <a href="{tip["coursera"]}" target="_blank">Coursera</a> | 💻 <a href="{tip["udemy"]}" target="_blank">Udemy</a></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="card"><b>Learn: {tip["skill"]}</b><br>▶️ <a href="{tip["youtube"]}" target="_blank">YouTube</a> | 🎓 <a href="{tip["alison"]}" target="_blank">Alison</a> | 📖 <a href="{tip["coursera"]}" target="_blank">Coursera</a></div>',unsafe_allow_html=True)
